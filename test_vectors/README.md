@@ -22,7 +22,6 @@ All vectors were generated against the Speculos test seed (see
 | [`fixtures.toml`](fixtures.toml) | Global constants (seed, master fingerprint, network) |
 | [`get_extended_pubkey.toml`](get_extended_pubkey.toml) | `get_extended_pubkey` |
 | [`sign_message.toml`](sign_message.toml) | `sign_message` |
-| [`register_wallet.toml`](register_wallet.toml) | `register_wallet` |
 | [`get_wallet_address.toml`](get_wallet_address.toml) | `get_wallet_address` |
 | [`sign_psbt.toml`](sign_psbt.toml) | `sign_psbt` |
 
@@ -35,8 +34,7 @@ Each file contains an array of `[[case]]` tables.
 
 ### Wallet policy block
 
-Operations that take a wallet policy (`register_wallet`, `get_wallet_address`,
-`sign_psbt`) embed it directly in the case:
+Operations that take a wallet policy (`get_wallet_address`, `sign_psbt`) embed it directly in the case:
 
 - **`descriptor_template`** (string): a V2 descriptor template, e.g.
   `"wpkh(@0/**)"`, `"sh(sortedmulti(2,@0/**,@1/**))"`, `"tr(@0/**,pk(@1/**))"`.
@@ -91,20 +89,6 @@ on navigation, not on the request, and stay as framework-specific code.
   confirmation screen — `"message"` (the text itself, for printable messages up to
   10 lines) or `"hash"` (the uppercase hex of `sha256(message)`, for non-printable or
   over-long messages). Present only on success cases.
-
-### `register_wallet.toml`
-- wallet policy block (`descriptor_template`, `keys_info`, `wallet_name`).
-- `expected_wallet_id` (hex, 32 bytes): the policy id (sha256 of the registration);
-  secret-free, checkable by any framework.
-- `expected_wallet_hmac` (hex, 32 bytes, optional): reproducible only with the
-  Speculos registration key.
-- `expected_key_types` (array of strings, optional): the per-key classification the
-  device assigns, one entry per key in `@0,@1,…` order. Each is `"internal"` (our key,
-  re-derived and matched), `"external"` (a foreign key, including a fingerprint collision
-  whose re-derived pubkey doesn't match), or `"unspendable"` (the BIP-341 NUMS point).
-  Present only on success cases.
-- *or* `error` (e.g. `INCORRECT_DATA` for a bad name, `NOT_SUPPORTED` for a
-  non-sane policy).
 
 ### `get_wallet_address.toml`
 - wallet policy block.
