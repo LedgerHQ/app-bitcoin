@@ -25,8 +25,6 @@
 #include "sign_psbt/preprocess_inputs.h"
 #include "sign_psbt/preprocess_outputs.h"
 #include "sign_psbt/sign_input.h"
-#include "sign_psbt/swap_checks.h"
-#include "sign_psbt/transaction_display.h"
 
 /* SDK headers */
 #include "swap.h"
@@ -43,6 +41,45 @@
 #include "swap_globals.h"
 #include "sw.h"
 #include "txhashes.h"
+
+// TODO: validate_and_display_transaction and sign_custom_inputs should perhaps not have access
+// to the entire sign_psbt_state_t struct, which should be opaque.
+// Can we pass a subset of fields? What is needed in derived apps?
+
+__attribute__((weak))  // derived applications must replace this
+bool validate_and_display_transaction(
+    dispatcher_context_t *dc,
+    sign_psbt_state_t *st,
+    const uint8_t internal_inputs[static BITVECTOR_REAL_SIZE(MAX_N_INPUTS_CAN_SIGN)],
+    const uint8_t internal_outputs[static BITVECTOR_REAL_SIZE(MAX_N_OUTPUTS_CAN_SIGN)]) {
+    UNUSED(st), UNUSED(internal_inputs), UNUSED(internal_outputs);
+
+    // if the derived application doesn't implement this, we stop with an error
+    PRINTF("Derived applications must implement validate_and_display_transaction\n");
+    SEND_SW(dc, SW_NOT_SUPPORTED);
+    return false;
+}
+
+__attribute__((weak))  // derived applications can replace this
+bool sign_custom_inputs(
+    dispatcher_context_t *dc,
+    sign_psbt_state_t *st,
+    tx_hashes_t *tx_hashes,
+    const uint8_t internal_inputs[static BITVECTOR_REAL_SIZE(MAX_N_INPUTS_CAN_SIGN)]) {
+    UNUSED(dc), UNUSED(st), UNUSED(tx_hashes), UNUSED(internal_inputs);
+
+    return true;
+}
+
+static void post_processing_confirm(const sign_psbt_state_t *st,
+                                    dispatcher_context_t *dc,
+                                    bool success) {
+    if (st->bip322.is_message_signing) {
+        ui_post_processing_confirm_message(dc, success);
+    } else {
+        ui_post_processing_confirm_transaction(dc, success);
+    }
+}
 
 static void sign_psbt(dispatcher_context_t *dc,
                       sign_psbt_state_t *st,
@@ -138,33 +175,13 @@ static void sign_psbt(dispatcher_context_t *dc,
             return;
         }
 
-#ifdef HAVE_SWAP
-        if (G_called_from_swap) {
-            /** SWAP CHECKS
-             *
-             *  If called from the exchange app, perform the necessary additional checks.
-             */
-
-            // During swaps, the user approval was already obtained in the exchange app
-            if (!execute_swap_checks(dc, st)) return;
-        } else
-#endif /* HAVE_SWAP */
-        {
-            if (st->bip322.is_message_signing) {
-                /** BIP-322 MESSAGE CONFIRMATION
-                 *
-                 *  Review as a message signature (account, address, message).
-                 */
-                if (!display_bip322_message(dc, st)) return;
-            } else {
-                /** TRANSACTION CONFIRMATION
-                 *
-                 *  Display each non-change output, and transaction fees, and acquire user
-                 *  confirmation,
-                 */
-                if (!display_transaction(dc, st, internal_outputs)) return;
-            }
-        }
+        /** TRANSACTION CONFIRMATION
+         *
+         * Derived apps implement this functionality by replacing the
+         * validate_and_display_transaction method. BIP-322 message signing requests are
+         * flagged in st->bip322.is_message_signing.
+         */
+        if (!validate_and_display_transaction(dc, st, internal_inputs, internal_outputs)) return;
 
         // Signing always takes some time, so we rather not wait before showing the spinner
         ioe_show_processing_screen();
@@ -174,35 +191,28 @@ static void sign_psbt(dispatcher_context_t *dc,
          * For each internal key expression, and for each internal input, sign using the
          * appropriate algorithm.
          */
-        int sign_result = sign_transaction(dc, st, cache, signing_state, internal_inputs);
-
-#ifdef HAVE_SWAP
-        if (!G_called_from_swap)
-#endif /* HAVE_SWAP */
-        {
-            if (st->bip322.is_message_signing) {
-                ui_post_processing_confirm_message(dc, sign_result);
-            } else {
-                ui_post_processing_confirm_transaction(dc, sign_result);
+        if (!st->has_no_wallet_policy) {
+            if (!sign_internal_inputs(dc, st, cache, signing_state, internal_inputs)) {
+                post_processing_confirm(st, dc, false);
+                return;
             }
+        }
+
+        /**
+         * For any input that is not internal, it is the responsibility of the
+         * derived app to sign it.
+         */
+        if (!sign_custom_inputs(dc, st, &signing_state->tx_hashes, internal_inputs)) {
+            post_processing_confirm(st, dc, false);
+            return;
         }
 
 #ifdef HAVE_SWAP
         // Only if called from swap, the app should terminate after sending the response
         if (G_called_from_swap) {
-            if (!sign_result) {
-                PRINTF("Signing failed in swap after approval\n");
-                SEND_SW_EC(dc, SW_FAIL_SWAP, EC_SWAP_ERROR_GENERIC_SIGN_PSBT_FAILED);
-                finalize_exchange_sign_transaction(false);
-            }
-
             G_swap_state.should_exit = true;
         }
 #endif /* HAVE_SWAP */
-
-        if (!sign_result) {
-            return;
-        }
     }
 
     // MuSig2: if there is an active session at the end of round 1, we move it to persistent
