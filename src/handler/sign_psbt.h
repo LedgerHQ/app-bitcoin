@@ -20,7 +20,6 @@
 /* Local headers */
 #include "display.h"
 #include "merkle.h"
-#include "musig_sessions.h"
 #include "psbt_fields.h"
 
 // common info that applies to either the current input or the current output
@@ -135,7 +134,6 @@ typedef struct tx_hashes_s {
 // the signing state for the current transaction; it does not contain any per-input state
 typedef struct signing_state_s {
     tx_hashes_t tx_hashes;
-    musig_signing_state_t musig;
 } signing_state_t;
 
 // We cache the first MAX_EXT_OUTPUT_SIMPLIFIED_NUMBER external outputs;
@@ -212,17 +210,6 @@ typedef struct {
     // in that case, all inputs and outputs are assumed external (the derived app
     // signs the custom inputs itself).
     bool has_no_wallet_policy;
-
-    // set to true if at least a PSBT_IN_MUSIG2_PUB_NONCE field is present in the PSBT
-    bool has_musig2_pub_nonces;
-
-    // set to true if the MUSIG2_SESSION_ID global field is present in the PSBT
-    bool has_musig2_session_id;
-
-    // The value of the MUSIG2_SESSION_ID global field in the PSBT
-    // musig2_session_id_len is 0 if absent.
-    uint8_t musig2_session_id[MAX_MUSIG2_SESSION_ID_LEN];
-    size_t musig2_session_id_len;
 
     // aggregate info on outputs
     struct {
