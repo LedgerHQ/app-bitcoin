@@ -36,7 +36,7 @@ typedef struct {
 /**
  * Callback invoked for each key in the current input map. It records the
  * presence of relevant fields (witness/non-witness UTXO, redeem script,
- * sighash type, MuSig2 pub nonces) and, for BIP32 derivation keys, attempts
+ * sighash type) and, for BIP32 derivation keys, attempts
  * to match the derivation to one of the internal key expressions.
  */
 void input_keys_callback(dispatcher_context_t *dc,

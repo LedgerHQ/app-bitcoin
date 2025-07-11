@@ -106,8 +106,6 @@ void input_keys_callback(dispatcher_context_t *dc,
             } else {
                 LEDGER_ASSERT(false, "Unreachable code");
             }
-        } else if (key_type == PSBT_IN_MUSIG2_PUB_NONCE) {
-            callback_data->state->has_musig2_pub_nonces = true;
         }
     }
 }

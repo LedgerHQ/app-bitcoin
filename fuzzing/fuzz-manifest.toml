@@ -39,12 +39,10 @@ key_files = [
     "src/handler/sign_psbt/amount_from_psbt.c",
     "src/handler/sign_psbt/extract_bip32_derivation.c",
     "src/common/script.c",
-    "src/handler/sign_psbt/musig_signing.c",
     "src/musig/musig.c",
     "src/handler/get_extended_pubkey.c",
     "src/handler/get_master_fingerprint.c",
     "src/handler/lib/stream_merkleized_map_value.c",
-    "src/musig/musig_sessions.c",
 ]
 exclude_regexes = [
     '.*ledger-secure-sdk.*',

@@ -149,38 +149,6 @@ psbt_field_status_t psbt_get_global_fallback_locktime(dispatcher_context_t *dc,
     return read_u32_le_field(dc, global_map, PSBT_GLOBAL_FALLBACK_LOCKTIME, out);
 }
 
-// Proprietary key with identifier "MUSIG2_SESSION_ID", subtype 0 and no keydata
-// clang-format off
-static const uint8_t PSBT_GLOBAL_MUSIG2_SESSION_ID_KEY[] = {
-    PSBT_GLOBAL_PROPRIETARY,
-    17,  // length of the identifier
-    'M', 'U', 'S', 'I', 'G', '2', '_', 'S', 'E', 'S', 'S', 'I', 'O', 'N', '_', 'I', 'D',
-    0x00  // subtype
-};
-// clang-format on
-
-bool psbt_is_global_musig2_session_id_key(const uint8_t *key, size_t key_len) {
-    return key_len == sizeof(PSBT_GLOBAL_MUSIG2_SESSION_ID_KEY) &&
-           memcmp(key, PSBT_GLOBAL_MUSIG2_SESSION_ID_KEY, key_len) == 0;
-}
-
-psbt_field_status_t psbt_get_global_musig2_session_id(dispatcher_context_t *dc,
-                                                      const merkleized_map_commitment_t *global_map,
-                                                      uint8_t out[static MAX_MUSIG2_SESSION_ID_LEN],
-                                                      size_t *out_len) {
-    psbt_field_status_t status = read_var_key(dc,
-                                              global_map,
-                                              PSBT_GLOBAL_MUSIG2_SESSION_ID_KEY,
-                                              sizeof(PSBT_GLOBAL_MUSIG2_SESSION_ID_KEY),
-                                              out,
-                                              MAX_MUSIG2_SESSION_ID_LEN,
-                                              out_len);
-    if (status == PSBT_FIELD_PRESENT && *out_len == 0) {
-        return PSBT_FIELD_ERROR;
-    }
-    return status;
-}
-
 /* -------------------------------------------------------------------------- */
 /* Input map                                                                  */
 /* -------------------------------------------------------------------------- */
