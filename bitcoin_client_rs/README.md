@@ -6,6 +6,13 @@ Bitcoin application with minimal dependencies.
 If you wish to contribute to this library, please read
 [CONTRIBUTING.md](CONTRIBUTING.md).
 
+This crate is the reference implementation of the client: the
+[Python](bindings/python) (`ledger_bitcoin`) and
+[JavaScript](bindings/js) (`@ledgerhq/ledger-bitcoin`) clients are bindings of
+it. They share the transport-free operations of [bindings/common](bindings/common),
+which runs a whole client call (including the independent address checks) as a
+state machine over APDUs, leaving only the transport to each language.
+
 ## Minimum Supported Rust Version
 
 `bitcoin_client_rs` compiles with **Rust 1.78** or newer, as declared by
