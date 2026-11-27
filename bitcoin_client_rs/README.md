@@ -50,8 +50,9 @@ convenience clients, in the `apdu`, `command`, `interpreter`, `protocol`,
 `psbt` and `wallet` modules. This lets an application that owns the device I/O
 reuse the protocol implementation.
 
-Each command has a `protocol::prepare_*` function returning a `Request` (in a
-`Result` for `prepare_sign_psbt`, as converting the PSBT can fail), which
+Each command has a `protocol::prepare_*` function returning a `Request` (for
+SIGN_PSBT, from the maps built by `psbt::get_v2_maps` or
+`psbt::get_v2_maps_from_bytes`, as converting the PSBT can fail), which
 answers the client commands of the device in `Request::step`, and a
 `protocol::parse_*` function for its result: the final response, or for
 SIGN_PSBT, the values yielded during the request. The documentation of
