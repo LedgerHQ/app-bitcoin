@@ -535,7 +535,12 @@ void ui_display_register_wallet_policy_flow(void) {
             if (n == 1) {
                 label = "Spending policy";
             } else if (i == 0) {
+#ifdef SCREEN_SIZE_WALLET
                 label = "Primary spending path";
+#else
+                // Too long to fit on one line on small screens
+                label = "Primary path";
+#endif
             } else {
                 snprintf(path_labels[i], sizeof(path_labels[i]), "Spending path #%u", (unsigned) i);
                 label = path_labels[i];
