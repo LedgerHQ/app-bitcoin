@@ -647,9 +647,10 @@ def test_register_wallet_tr_script_sortedmulti(navigator: Navigator, firmware: F
 
 def test_register_wallet_tr_script_multi_leaf(navigator: Navigator, firmware: Firmware, client:
                                               RaggerClient, test_name: str, speculos_globals):
-    # A taproot with a two-leaf script tree, so the cleartext renders MORE THAN TWO
-    # spending paths: the key path ("Primary spending path") plus one "Spending path #N"
-    # per leaf. Exercises the numbered multi-path layout (Primary + #1 + #2).
+    # A taproot with a two-leaf script tree, so the cleartext renders MORE THAN TWO spending paths:
+    # - the key path ("Primary spending path" or "Primary path");
+    # - plus one "Spending path #N" per leaf.
+    # Exercises the numbered multi-path layout (Primary + #1 + #2).
     run_register_test(navigator, client, speculos_globals, WalletPolicy(
         name="Taproot key or one of two script keys",
         descriptor_template="tr(@0/**,{pk(@1/**),pk(@2/**)})",

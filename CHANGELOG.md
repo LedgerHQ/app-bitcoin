@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Dates are in `dd-mm-yyyy` format.
 
+## [2.X.X] - XX-XX-XXXX
+
+### Fixed
+
+- Nano S+ and Nano X: fix truncated label for the clear-text primary spending path on taproot during registration.
+
 ## [2.6.0] - 12-11-2026
 
 ### Added
