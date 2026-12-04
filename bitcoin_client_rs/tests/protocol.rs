@@ -250,12 +250,14 @@ fn interpreter_answers_preimages_and_yields() {
     let mut request = vec![ClientCommandCode::GetPreimage as u8, SHA256_HASH_TYPE];
     request.extend(leaf);
     assert_eq!(interpreter.execute(request).unwrap(), b"\x06\x06\0hello");
+    assert_eq!(interpreter.yielded_count(), 0);
     assert_eq!(
         interpreter
             .execute(vec![ClientCommandCode::Yield as u8, 1, 2])
             .unwrap(),
         Vec::<u8>::new()
     );
+    assert_eq!(interpreter.yielded_count(), 1);
     assert_eq!(interpreter.yielded(), vec![vec![1, 2]]);
 }
 
@@ -827,6 +829,7 @@ fn steps_answer_client_commands_until_the_queue_is_empty() {
         interrupted(yield_command),
         Err(RequestError::Finished)
     ));
+    assert_eq!(request.yielded_count(), 1);
     assert_eq!(request.into_yielded(), vec![yielded]);
 
     const UNKNOWN_CLIENT_COMMAND: u8 = 0xff;
@@ -1064,15 +1067,13 @@ fn psbt_preparation_delegates_custom_values_and_propagates_map_errors() {
 fn public_psbt_preparation_replays_recorded_delegated_exchanges() {
     use ledger_bitcoin_client::{
         apdu::StatusWord,
-        protocol::{parse_sign_psbt_results, prepare_sign_psbt, Step},
+        protocol::{parse_sign_psbt_results, prepare_sign_psbt, prepare_sign_psbt_bytes, Step},
     };
     let cases: Vec<serde_json::Value> =
         serde_json::from_str(include_str!("data/sign_psbt.json")).unwrap();
     for case in cases {
-        let psbt = bitcoin::psbt::Psbt::deserialize(
-            &base64::decode(case["psbt"].as_str().unwrap()).unwrap(),
-        )
-        .unwrap();
+        let psbt_bytes = base64::decode(case["psbt"].as_str().unwrap()).unwrap();
+        let psbt = bitcoin::psbt::Psbt::deserialize(&psbt_bytes).unwrap();
         let keys: Vec<_> = case["keys"]
             .as_array()
             .unwrap()
@@ -1090,52 +1091,57 @@ fn public_psbt_preparation_replays_recorded_delegated_exchanges() {
             bytes.copy_from_slice(&hex::decode(value).unwrap());
             bytes
         });
-        let mut request = prepare_sign_psbt(&psbt, &wallet, hmac.as_ref()).unwrap();
-        let mut command = request.command().clone();
-        let mut exchanges = case["exchanges"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|exchange| exchange.as_str().unwrap());
-        let mut done = false;
-        while let Some(sent) = exchanges.next() {
-            assert!(!done, "no exchange is expected after the final response");
-            let received = exchanges.next().expect("every command has a response");
-            let sent = hex::decode(sent.trim_start_matches("=> ")).unwrap();
-            assert_eq!(command.encode(), sent);
-            let mut response = hex::decode(received.trim_start_matches("<= ")).unwrap();
-            let status = response.split_off(response.len() - 2);
-            let status = StatusWord::from(u16::from_be_bytes([status[0], status[1]]));
-            match request.step(status, response).unwrap() {
-                Step::Continue(next) => command = next,
-                Step::Done(_) => done = true,
-            }
-        }
-        assert!(done);
-        let results = parse_sign_psbt_results(request.into_yielded()).unwrap();
-        // Compare with the expected values of each kind, in the test data's format.
-        for kind in ["sigs", "musig_pub_nonces", "musig_partial_signatures"] {
-            let actual: Vec<_> = results
-                .iter()
-                .map(|(_, object)| yielded_object_json(object))
-                .filter(|(object_kind, _)| *object_kind == kind)
-                .map(|(_, object)| object)
-                .collect();
-            let expected: Vec<_> = case[kind]
+        // the parsed and the serialized PSBT must produce the same exchanges
+        for mut request in [
+            prepare_sign_psbt(&psbt, &wallet, hmac.as_ref()).unwrap(),
+            prepare_sign_psbt_bytes(&psbt_bytes, &wallet, hmac.as_ref()).unwrap(),
+        ] {
+            let mut command = request.command().clone();
+            let mut exchanges = case["exchanges"]
                 .as_array()
-                .cloned()
-                .unwrap_or_default()
-                .into_iter()
-                .map(|mut object| {
-                    // An absent tapleaf hash may be written as null.
-                    object
-                        .as_object_mut()
-                        .unwrap()
-                        .retain(|_, value| !value.is_null());
-                    object
-                })
-                .collect();
-            assert_eq!(actual, expected, "{}", kind);
+                .unwrap()
+                .iter()
+                .map(|exchange| exchange.as_str().unwrap());
+            let mut done = false;
+            while let Some(sent) = exchanges.next() {
+                assert!(!done, "no exchange is expected after the final response");
+                let received = exchanges.next().expect("every command has a response");
+                let sent = hex::decode(sent.trim_start_matches("=> ")).unwrap();
+                assert_eq!(command.encode(), sent);
+                let mut response = hex::decode(received.trim_start_matches("<= ")).unwrap();
+                let status = response.split_off(response.len() - 2);
+                let status = StatusWord::from(u16::from_be_bytes([status[0], status[1]]));
+                match request.step(status, response).unwrap() {
+                    Step::Continue(next) => command = next,
+                    Step::Done(_) => done = true,
+                }
+            }
+            assert!(done);
+            let results = parse_sign_psbt_results(request.into_yielded()).unwrap();
+            // Compare with the expected values of each kind, in the test data's format.
+            for kind in ["sigs", "musig_pub_nonces", "musig_partial_signatures"] {
+                let actual: Vec<_> = results
+                    .iter()
+                    .map(|(_, object)| yielded_object_json(object))
+                    .filter(|(object_kind, _)| *object_kind == kind)
+                    .map(|(_, object)| object)
+                    .collect();
+                let expected: Vec<_> = case[kind]
+                    .as_array()
+                    .cloned()
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(|mut object| {
+                        // An absent tapleaf hash may be written as null.
+                        object
+                            .as_object_mut()
+                            .unwrap()
+                            .retain(|_, value| !value.is_null());
+                        object
+                    })
+                    .collect();
+                assert_eq!(actual, expected, "{}", kind);
+            }
         }
     }
 }
@@ -1431,4 +1437,32 @@ fn independent_address_verification_and_error_categories() {
         musig.check_address(true, 9, &expected),
         Err(AddressCheckError::Mismatch)
     );
+    // an address derived by the app for a sortedmulti_a() policy, whatever the order of its keys
+    let sortedmulti_a_keys = [
+        "[f5acc2fd/48'/1'/0'/1']tpubDFAqEGNyad35YgH8zxvxFZqNUoPtr5mDojs7wzbXQBHTZ4xHeVXG6w2HvsKvjBpaRpTmjYDjdPg5w2c6Wvu8QBkyMDrmBWdCyqkDM7reSsY",
+        "[76223a6e/48'/1'/0'/2']tpubDE7NQymr4AFtewpAsWtnreyq9ghkzQBXpCZjWLFVRAvnbf7vya2eMTvT2fPapNqL8SuVvLQdbUbMfWLVDCZKnsEBqp6UK93QEzL8Ck23AwF",
+        "[f5acc2fd/48'/1'/0'/2']tpubDFAqEGNyad35aBCKUAXbQGDjdVhNueno5ZZVEn3sQbW5ci457gLR7HyTmHBg93oourBssgUxuWz1jX5uhc1qaqFo9VsybY1J5FuedLfm4dK",
+    ];
+    let address = bitcoin::Address::from_str(
+        "tb1pdzk72dnvz3246474p4m5a97u43h6ykt2qcjrrhk6y0fkg8hx2mvswwgvv7",
+    )
+    .unwrap();
+    for template in [
+        "tr(@0/**,sortedmulti_a(2,@1/**,@2/**))",
+        "tr(@0/**,sortedmulti_a(2,@2/**,@1/**))",
+    ] {
+        let policy = WalletPolicy::new(
+            "".into(),
+            Version::V2,
+            template.into(),
+            sortedmulti_a_keys
+                .iter()
+                .map(|key| WalletPubKey::from_str(key).unwrap()),
+        );
+        assert_eq!(policy.check_address(false, 0, &address), Ok(()));
+        assert_eq!(
+            policy.check_address(false, 1, &address),
+            Err(AddressCheckError::Mismatch)
+        );
+    }
 }
