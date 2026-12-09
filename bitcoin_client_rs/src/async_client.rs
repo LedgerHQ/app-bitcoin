@@ -13,6 +13,7 @@ use crate::{
     apdu::{APDUCommand, StatusWord},
     error::BitcoinClientError,
     protocol::*,
+    psbt::get_v2_maps,
     wallet::WalletPolicy,
 };
 
@@ -151,8 +152,8 @@ impl<T: Transport> BitcoinClient<T> {
         wallet: &WalletPolicy,
         wallet_hmac: Option<&[u8; 32]>,
     ) -> Result<Vec<(usize, SignPsbtYieldedObject)>, BitcoinClientError<T::Error>> {
-        let mut request = prepare_sign_psbt(psbt, wallet, wallet_hmac)
-            .map_err(|_| BitcoinClientError::InvalidPsbt)?;
+        let maps = get_v2_maps(psbt).map_err(|_| BitcoinClientError::InvalidPsbt)?;
+        let mut request = prepare_sign_psbt(&maps, wallet, wallet_hmac);
 
         self.make_request(&mut request).await?;
 

@@ -9,7 +9,6 @@ use bitcoin::{
     consensus::encode::{deserialize_partial, Decodable, Encodable, Error as EncodeError},
     hashes::Hash,
     io::{Read, Write},
-    psbt::Psbt,
     secp256k1::ecdsa::Signature,
     taproot::TapLeafHash,
     Address, PublicKey,
@@ -19,7 +18,7 @@ use crate::{
     apdu::{APDUCommand, StatusWord},
     command,
     interpreter::{get_merkleized_map_commitment, ClientCommandInterpreter, InterpreterError},
-    psbt::{get_v2_maps, PartialSignature, PartialSignatureError, PsbtV2Error},
+    psbt::{PartialSignature, PartialSignatureError, PsbtV2Maps},
     wallet::WalletPolicy,
 };
 
@@ -270,14 +269,14 @@ pub fn prepare_get_wallet_address(
 /// Prepares SIGN_PSBT, with the wallet policy, its keys and the PSBT maps known to the
 /// interpreter.
 ///
-/// Fails if the PSBT cannot be converted to the PSBTv2 maps that the device expects.
+/// The maps are built with [`get_v2_maps`](crate::psbt::get_v2_maps) from a parsed PSBT, or with
+/// [`get_v2_maps_from_bytes`](crate::psbt::get_v2_maps_from_bytes) from a serialized one.
 pub fn prepare_sign_psbt(
-    psbt: &Psbt,
+    maps: &PsbtV2Maps,
     wallet: &WalletPolicy,
     hmac: Option<&[u8; 32]>,
-) -> Result<Request, PsbtV2Error> {
+) -> Request {
     let mut interpreter = ClientCommandInterpreter::for_wallet(wallet);
-    let maps = get_v2_maps(psbt)?;
     interpreter.add_known_mapping(&maps.global);
     let global_commitment = get_merkleized_map_commitment(&maps.global);
     let mut input_commitments = Vec::with_capacity(maps.inputs.len());
@@ -301,7 +300,7 @@ pub fn prepare_sign_psbt(
         wallet,
         hmac,
     );
-    Ok(Request::with_interpreter(command, interpreter))
+    Request::with_interpreter(command, interpreter)
 }
 
 /// Prepares SIGN_MESSAGE, with the message chunks known to the interpreter.

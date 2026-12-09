@@ -27,6 +27,7 @@ This release exposes the protocol without the transport, for applications that o
 - `StatusWord` is a newtype over the raw status word, so that statuses without a name are no longer lost. Build it with `StatusWord::from(u16)` instead of `TryFrom`, and read it with `u16::from` or `.0` instead of `as u16`. The named statuses are associated constants with the same names as the former variants (so `StatusWord::Deny` still works, in patterns too), plus `DeviceLocked` (0x5515), `SecurityStatusNotSatisfied` (0x6982), `SwapFail` (0x6B00) and `WrongResponseLength` (0xB000).
 - `BitcoinClientError::Device` contains the response data, which is the app's 2-byte error code when it reports one; the variant is `#[non_exhaustive]`.
 - When a value yielded during `sign_psbt` cannot be parsed, the `UnexpectedResult` error contains that value. Previously, if any value had at most one byte, it contained all the yielded values concatenated.
+- `protocol::prepare_sign_psbt` takes the `psbt::PsbtV2Maps` instead of a `Psbt`, and cannot fail: build the maps with `psbt::get_v2_maps` (from a `Psbt`) or `psbt::get_v2_maps_from_bytes` (from a serialized PSBT), which report the conversion errors. The clients' `sign_psbt` is unchanged.
 - `PsbtV2Error` no longer implements `Copy`, as its new `DuplicateKey` variant contains the key.
 
 ### Removed
@@ -47,6 +48,7 @@ This release exposes the protocol without the transport, for applications that o
 - `PartialSignatureError` implements `Display` and `std::error::Error`.
 - `WalletPolicy::check_address`, with the `paranoid_client` feature (which does not require either client): derives an address of the wallet policy independently, to verify the one returned by the device. Errors are reported as `wallet::AddressCheckError`, for which `BitcoinClientError` implements `From`.
 - `psbt::apply_partial_signature`: adds an ECDSA or Schnorr signature yielded by `sign_psbt` to a PSBT, with an `ApplySignatureError`. A key-path signature is only added if the input's `witness_utxo` is a P2TR output with the signature's key as output key.
+- `psbt::get_v2_maps_from_bytes`: the PSBTv2 maps of a serialized PSBT of version 0 or 2, without parsing it into a rust-bitcoin `Psbt`, so that every key-value pair reaches the device exactly as serialized, and can be passed to `protocol::prepare_sign_psbt`. A PSBTv0 is converted like `get_v2_maps` does. Malformed serializations are reported with the new `PsbtV2Error` variants `InvalidMagic`, `UnsupportedVersion` and `InvalidGlobalField`.
 
 ### Fixed
 
@@ -55,6 +57,72 @@ This release exposes the protocol without the transport, for applications that o
 - A GET_MERKLE_LEAF_INDEX client command for a leaf that is not in a known tree is answered as not found, instead of failing.
 - `WalletPolicy::get_descriptor` looped forever on a descriptor template with an unterminated `/<`, and panicked on one with a `>` before a `/<`. The former is now a `WalletError::InvalidPolicy` error, and the latter is expanded like any other template.
 - Input indices yielded by `sign_psbt` must fit in a `u32`; larger well-encoded indices are rejected with `PartialSignatureError::InvalidInputIndex`, instead of being truncated on 32-bit targets and accepted on 64-bit ones. Malformed CompactSize encodings still return `InvalidLength`.
-- A PSBT with a duplicate key in one of its maps is rejected: `prepare_sign_psbt` returns `PsbtV2Error::DuplicateKey`, and the clients' `sign_psbt` returns `InvalidPsbt`. rust-bitcoin serializes such a PSBT when an `unknown` field has the key of a field that it knows. The device rejected it with an unclear error, except for a duplicate of the unsigned transaction's key, which was silently ignored.
+- A PSBT with a duplicate key in one of its maps is rejected: `psbt::get_v2_maps` returns `PsbtV2Error::DuplicateKey`, and the clients' `sign_psbt` returns `InvalidPsbt`. rust-bitcoin serializes such a PSBT when an `unknown` field has the key of a field that it knows. The device rejected it with an unclear error, except for a duplicate of the unsigned transaction's key, which was silently ignored.
 - An empty response to SIGN_MESSAGE caused a panic; it is now an `UnexpectedResult` error.
 - `get_version` accepts the dashboard's response, which has no flags.
+- The independent address verification of the `paranoid_client` feature (`WalletPolicy::check_address`) supports `sortedmulti_a()`, which rust-miniscript does not parse. Such wallet policies could not be registered, and their addresses could not be requested.
+
+## [0.7.0] - 01-10-2026
+
+- `psbt::get_v2_maps` replaces the `get_v2_*_pairs` functions, and builds the PSBTv2 maps from all of rust-bitcoin's key-value pairs instead of a hand-maintained list of fields.
+
+## [0.6.2] - 11-05-2026
+
+- No code changes; republished because the 0.6.1 crate was missing its README.
+
+## [0.6.1] - 11-05-2026
+
+- Fixed CompactSize encoding of values above 0x02000000, which rust-bitcoin 0.32.9 rejects in `VarInt`.
+
+## [0.6.0] - 23-04-2026
+
+- `sign_psbt` returns `SignPsbtYieldedObject`s instead of `PartialSignature`s, to also yield MuSig2 public nonces and partial signatures.
+
+## [0.5.1] - 21-04-2026
+
+- Support for `musig()` key expressions when verifying addresses with the `paranoid_client` feature.
+
+## [0.5.0] - 23-08-2024
+
+- Updated to rust-bitcoin 0.32 and rust-miniscript 12.2.
+
+## [0.4.1] - 20-03-2024
+
+- Fixed parsing of the Schnorr signatures yielded by `sign_psbt` for key-path spends.
+
+## [0.4.0] - 22-01-2024
+
+- Updated to rust-bitcoin 0.31.
+
+## [0.3.2] - 10-08-2023
+
+- Fixed the `ledger_hwi` example; no changes to the library.
+
+## [0.3.1] - 19-07-2023
+
+- Fixed the key derivation paths in `WalletPolicy::get_descriptor` for policies with multiple keys.
+
+## [0.3.0] - 18-07-2023
+
+- Updated to rust-bitcoin 0.30 and rust-miniscript 10.0.
+- The `paranoid_client` feature verifies the addresses returned by the device with rust-miniscript.
+
+## [0.2.0] - 26-06-2023
+
+- `sign_psbt` returns a `PartialSignature`: an ECDSA signature, or a taproot one with its leaf hash for script-path spends.
+
+## [0.1.3] - 18-04-2023
+
+- Wallet policies with `a:` fragments are rejected on app versions before 2.1.2.
+
+## [0.1.2] - 03-01-2023 [YANKED]
+
+- Added `get_version` and `sign_message`.
+
+## [0.1.1] - 08-12-2022 [YANKED]
+
+- Fixed the GET_PREIMAGE client command for preimages too long for a single response.
+
+## [0.1.0] - 28-11-2022 [YANKED]
+
+- Initial release: `get_extended_pubkey`, `get_master_fingerprint`, `register_wallet`, `get_wallet_address` and `sign_psbt`.
