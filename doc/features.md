@@ -94,8 +94,9 @@ The application *cannot* prove with certainty that such inputs are actually exte
 malicious software wallets might (for example) not reveal the necessary BIP-32 derivations
 in the PSBT.
 
-While the application only signs for the inputs that are proven as internal to the wallet policy
-involved in the spend, certain attacks remain possible where a user is tricked into spending more
+While the application only signs for the inputs that are proven as internal (to the wallet policy
+involved in the spend, or as [silent payments](#silent-payment-inputs) to the same account),
+certain attacks remain possible where a user is tricked into spending more
 than expected by approving multiple signing requests. Therefore, the application shows a
 **warning** when attempting to sign such transactions. Users **must not approve** such
 a transaction unless they fully understand the warning and its consequences, and were already
@@ -106,6 +107,15 @@ For transactions with external inputs, the following additional information is s
   (see [integration.md](integration.md#external-inputs));
 - the net amount spent from (or received into) the account involved in the transaction,
   *assuming that the external inputs are indeed external*.
+
+### Silent payment inputs
+
+When signing with the default taproot account, the app also recognizes the inputs that spend
+[BIP-352](https://github.com/bitcoin/bips/blob/master/bip-0352.mediawiki) silent payment outputs
+received with the spend key of the same account, using the `PSBT_IN_SP_TWEAK` field of
+[BIP-376](https://github.com/bitcoin/bips/blob/master/bip-0376.mediawiki). Such inputs are
+internal, and are signed. Sending to silent payment addresses is not supported. See
+[silent_payments.md](silent_payments.md) for the details.
 
 ## Networks
 

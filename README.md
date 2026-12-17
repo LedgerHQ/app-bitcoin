@@ -159,6 +159,7 @@ If you need to go deeper into the rabbit hole 🐇🕳️ (for example to implem
 - [wallet.md](doc/wallet.md): Formal definition of the wallet policy language, its serialization, and the supported scripts.
 - [merkle.md](doc/merkle.md): Advanced details on techniques used in the Bitcoin app's secured and scalable communication protocol.
 - [musig.md](doc/musig.md): Details of the MuSig2 implementation and its on-device state management.
+- [silent_payments.md](doc/silent_payments.md): Details on spending BIP-352 silent payment outputs.
 - [debugging.md](doc/debugging.md): Guidance on how to diagnose and resolve issues.
 
 ## Tests

@@ -236,6 +236,8 @@ For a registered wallet, the hmac must be correct.
 
 For a default wallet, `hmac` must be equal to 32 bytes `0`.
 
+With the default BIP-86 wallet policy `tr(@0/**)`, an input is also internal if it spends a [BIP-0352](https://github.com/bitcoin/bips/blob/master/bip-0352.mediawiki) silent payment output of the same account, which is checked using its `PSBT_IN_SP_TWEAK` field, defined in [BIP-0376](https://github.com/bitcoin/bips/blob/master/bip-0376.mediawiki). See [silent_payments.md](silent_payments.md) for the details.
+
 The data yielded begins with `<tag_or_input_index>`, represented as a bitcoin-style varint; the rest of the message depends on the value of `<tag_or_input_index>`, as specified in the following subsections.
 
 ##### If `<tag_or_input_index>` is at most 65535

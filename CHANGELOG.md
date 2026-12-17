@@ -9,6 +9,10 @@ Dates are in `dd-mm-yyyy` format.
 
 ## [2.X.X] - XX-XX-XXXX
 
+### Added
+
+- Support for spending [BIP-0352](https://github.com/bitcoin/bips/blob/master/bip-0352.mediawiki) silent payment outputs with the default BIP-86 wallet policy: an input whose `PSBT_IN_SP_TWEAK` field (0x20), as defined in [BIP-0376](https://github.com/bitcoin/bips/blob/master/bip-0376.mediawiki) (Draft), leads from the spend key of the same account to the output being spent is internal, and is signed. See [doc/silent_payments.md](doc/silent_payments.md).
+
 ### Fixed
 
 - Nano S+ and Nano X: fix truncated label for the clear-text primary spending path on taproot during registration.

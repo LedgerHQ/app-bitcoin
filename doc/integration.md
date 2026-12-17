@@ -127,7 +127,9 @@ screen, and returns the **partial signatures** it is able to produce, keyed by i
 
 **Only inputs whose corresponding BIP-32 derivations are present in the PSBT are signed**; if the
 wallet policy has multiple spending paths involving the device for a given input, more than one
-signature may be returned for that input.
+signature may be returned for that input. The only other inputs that are signed are the
+[silent payment](silent_payments.md) inputs of the default taproot account, which are found from
+their `PSBT_IN_SP_TWEAK` field instead.
 
 The host is responsible for placing the returned signatures into the PSBT, **finalizing** it,
 **extracting** the signed transaction and (possibly) broadcasting it to the network.
@@ -190,8 +192,9 @@ example `SINGLE`, `ACP | ALL`, or `Mixed`).
 ### External inputs
 
 An *external input* is an input that the app cannot verify as belonging to the signing wallet
-policy. The app always **warns** about external inputs and additionally shows the following, so the
-user can gauge the transaction's real effect:
+policy (nor, with the default taproot account, as a [silent payment](silent_payments.md) to the
+same account). The app always **warns** about external inputs and additionally shows the following,
+so the user can gauge the transaction's real effect:
 
 - the account's net **You spend** / **You receive** amount, since with external inputs the outputs
   and fee alone can be misleading (the transaction may even be a net *receive*);
