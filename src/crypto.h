@@ -482,6 +482,49 @@ int crypto_tr_tweak_seckey(const uint8_t seckey[static 32],
                            uint8_t out[static 32]);
 
 /**
+ * Computes the x-only public key of a BIP-352 silent payment output, that is, the x coordinate of
+ * B_spend + tweak * G.
+ * Unlike the taproot tweak of BIP-341, the tweak is added to the spend public key as it is: the
+ * spend key is not an x-only key, therefore its y coordinate matters.
+ *
+ * @param[in]  spend_pubkey
+ *   Pointer to the 33-byte compressed spend public key B_spend.
+ * @param[in]  tweak
+ *   Pointer to the 32-byte tweak, a big-endian scalar.
+ * @param[out]  out
+ *   Pointer to a 32-byte array that will contain the x coordinate of the output key.
+ *
+ * @return 0 on success; -1 if the tweak is 0 or not smaller than the curve order, if spend_pubkey
+ * is not a valid compressed public key, if the result is the point at infinity, or in case of
+ * error.
+ */
+int crypto_sp_tweak_pubkey(const uint8_t spend_pubkey[static 33],
+                           const uint8_t tweak[static 32],
+                           uint8_t out[static 32]);
+
+/**
+ * Computes the secret key of a BIP-352 silent payment output, that is, b_spend + tweak modulo the
+ * curve order.
+ * Unlike crypto_tr_tweak_seckey, the secret key is not negated before adding the tweak, and no
+ * hash is involved. The result is not normalized to have a public key with an even y coordinate:
+ * that is part of BIP-340 signing.
+ *
+ * @param[in]  seckey
+ *   Pointer to the 32-byte spend secret key b_spend.
+ * @param[in]  tweak
+ *   Pointer to the 32-byte tweak, a big-endian scalar.
+ * @param[out]  out
+ *   Pointer to a 32-byte array that will contain the secret key of the output. It is allowed to
+ * have out == seckey.
+ *
+ * @return 0 on success; -1 if the tweak is 0 or not smaller than the curve order, if the result is
+ * 0, or in case of error. On failure, out is zeroed.
+ */
+int crypto_sp_tweak_seckey(const uint8_t seckey[static 32],
+                           const uint8_t tweak[static 32],
+                           uint8_t out[static 32]);
+
+/**
  * Converts cx_err_t to 2-bytes SW and prints out debug information.
  *
  * @param[in] error

@@ -657,3 +657,54 @@ int crypto_tr_tweak_seckey(const uint8_t seckey[static 32],
 
     return ret;
 }
+
+// A silent payment tweak is valid if it is a scalar t with 0 < t < n
+static bool is_valid_sp_tweak(const uint8_t tweak[static 32]) {
+    int diff;
+    return !is_array_all_zeros(tweak, 32) &&
+           CX_OK == cx_math_cmp_no_throw(tweak, secp256k1_n, 32, &diff) && diff < 0;
+}
+
+// B_spend + tweak * G: the key of a silent payment output, as the recipient computes it in BIP-0352
+int crypto_sp_tweak_pubkey(const uint8_t spend_pubkey[static 33],
+                           const uint8_t tweak[static 32],
+                           uint8_t out[static 32]) {
+    if (!is_valid_sp_tweak(tweak)) {
+        return -1;
+    }
+
+    uint8_t B_spend[65];
+    if (0 > crypto_get_uncompressed_pubkey(spend_pubkey, B_spend)) {
+        return -1;
+    }
+
+    uint8_t Q[65];
+
+    // as the arguments of crypto_sp_tweak_pubkey are not secret (the tweak comes from the PSBT), we
+    // do not need to use math functions hardened against side channels attacks, which are slower
+    if (0 > secp256k1_point_unsafe(tweak, Q)) {
+        return -1;
+    }
+
+    if (CX_OK != cx_ecfp_add_point_no_throw(CX_CURVE_SECP256K1, Q, Q, B_spend)) {
+        return -1;  // error, or point at Infinity
+    }
+
+    memcpy(out, Q + 1, 32);
+    return 0;
+}
+
+// b_spend + tweak (mod n): the secret key of a silent payment output ("Spending" in BIP-0352)
+int crypto_sp_tweak_seckey(const uint8_t seckey[static 32],
+                           const uint8_t tweak[static 32],
+                           uint8_t out[static 32]) {
+    if (!is_valid_sp_tweak(tweak) ||
+        CX_OK != cx_math_addm_no_throw(out, seckey, tweak, secp256k1_n, 32) ||
+        is_array_all_zeros(out, 32)) {
+        // make sure that the output buffer doesn't contain data related to seckey
+        explicit_bzero(out, 32);
+        return -1;
+    }
+
+    return 0;
+}
