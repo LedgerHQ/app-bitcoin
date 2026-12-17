@@ -166,6 +166,17 @@ psbt_field_status_t psbt_get_input_witness_utxo_amount(dispatcher_context_t *dc,
                                                        const merkleized_map_commitment_t *input_map,
                                                        uint64_t *amount);
 
+/**
+ * PSBT_IN_SP_TWEAK (BIP-0376): the 32-byte tweak of a BIP-0352 silent payment output; the key of
+ * the output is the spend key of the recipient, plus the tweak.
+ *
+ * This accessor only guarantees "present and exactly 32 bytes"; whether the tweak is a valid
+ * scalar, and whether it leads to the output being spent, must be checked by the caller.
+ */
+psbt_field_status_t psbt_get_input_sp_tweak(dispatcher_context_t *dc,
+                                            const merkleized_map_commitment_t *input_map,
+                                            uint8_t out[static 32]);
+
 /* -------------------------------------------------------------------------- */
 /* Output map                                                                 */
 /* -------------------------------------------------------------------------- */

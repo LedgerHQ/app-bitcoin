@@ -399,6 +399,62 @@ static void test_prevout_txid_short_is_error(void **state) {
     assert_cleared(got, sizeof(got));
 }
 
+/* ---------- PSBT_IN_SP_TWEAK ---------- */
+
+static void test_sp_tweak_present(void **state) {
+    mock_dispatcher_t *mock = *state;
+
+    uint8_t tweak[32];
+    for (size_t i = 0; i < sizeof(tweak); i++) {
+        tweak[i] = (uint8_t) (0xA0 + i);
+    }
+
+    merkleized_map_commitment_t map;
+    map_with_one_field(mock, PSBT_IN_SP_TWEAK, tweak, sizeof(tweak), &map);
+
+    uint8_t got[32];
+    memset(got, 0, sizeof(got));
+    psbt_field_status_t status = psbt_get_input_sp_tweak(mock_dispatcher_get_dc(mock), &map, got);
+
+    assert_int_equal(status, PSBT_FIELD_PRESENT);
+    assert_memory_equal(got, tweak, sizeof(tweak));
+}
+
+static void test_sp_tweak_absent(void **state) {
+    mock_dispatcher_t *mock = *state;
+
+    merkleized_map_commitment_t map;
+    map_without_field(mock, &map);
+
+    uint8_t got[32];
+    memset(got, 0xEE, sizeof(got));
+    psbt_field_status_t status = psbt_get_input_sp_tweak(mock_dispatcher_get_dc(mock), &map, got);
+
+    assert_int_equal(status, PSBT_FIELD_ABSENT);
+    assert_cleared(got, sizeof(got));
+}
+
+/** A tweak that is not exactly 32 bytes is malformed, and never truncated nor padded. */
+static void test_sp_tweak_wrong_length_is_error(void **state) {
+    mock_dispatcher_t *mock = *state;
+
+    uint8_t tweak[33];
+    memset(tweak, 0x5A, sizeof(tweak));
+
+    for (size_t len = 31; len <= 33; len += 2) {
+        merkleized_map_commitment_t map;
+        map_with_one_field(mock, PSBT_IN_SP_TWEAK, tweak, len, &map);
+
+        uint8_t got[32];
+        memset(got, 0xEE, sizeof(got));
+        psbt_field_status_t status =
+            psbt_get_input_sp_tweak(mock_dispatcher_get_dc(mock), &map, got);
+
+        assert_int_equal(status, PSBT_FIELD_ERROR);
+        assert_cleared(got, sizeof(got));
+    }
+}
+
 static void test_output_amount_present(void **state) {
     mock_dispatcher_t *mock = *state;
 
@@ -755,6 +811,9 @@ int main(void) {
         T(test_prevout_txid_present),
         T(test_prevout_txid_absent),
         T(test_prevout_txid_short_is_error),
+        T(test_sp_tweak_present),
+        T(test_sp_tweak_absent),
+        T(test_sp_tweak_wrong_length_is_error),
         T(test_output_amount_present),
         T(test_output_amount_absent),
         T(test_output_amount_wrong_length_is_error),

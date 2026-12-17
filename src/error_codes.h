@@ -115,6 +115,10 @@
 // The PSBT contains MuSig2 pubnonces, but the device has no corresponding MuSig2 session for it
 #define EC_SIGN_PSBT_MUSIG2_SESSION_NOT_FOUND 0x0017
 
+// The PSBT_IN_SP_TWEAK field of an input (BIP-376) is not exactly 32 bytes long, or it could not
+// be read.
+#define EC_SIGN_PSBT_INVALID_SP_TWEAK 0x0018
+
 /**
  * Swap
  */

@@ -251,6 +251,12 @@ psbt_field_status_t psbt_get_input_witness_utxo_amount(dispatcher_context_t *dc,
     return PSBT_FIELD_PRESENT;
 }
 
+psbt_field_status_t psbt_get_input_sp_tweak(dispatcher_context_t *dc,
+                                            const merkleized_map_commitment_t *input_map,
+                                            uint8_t out[static 32]) {
+    return read_fixed(dc, input_map, PSBT_IN_SP_TWEAK, out, 32);
+}
+
 /* -------------------------------------------------------------------------- */
 /* Output map                                                                 */
 /* -------------------------------------------------------------------------- */

@@ -41,6 +41,7 @@
 #include "psbt_fields.h"
 #include "sighash.h"
 #include "sign_psbt_cache.h"
+#include "silent_payments.h"
 #include "sw.h"
 
 /**
@@ -106,6 +107,10 @@ void input_keys_callback(dispatcher_context_t *dc,
             }
         } else if (key_type == PSBT_IN_MUSIG2_PUB_NONCE) {
             callback_data->state->has_musig2_pub_nonces = true;
+        } else if (key_type == PSBT_IN_SP_TWEAK && data_len == 1) {
+            // unlike the fields above, we make sure that there is no keydata: the value is read
+            // by its exact key, and a missing value is an error
+            callback_data->input->has_sp_tweak = true;
         }
     }
 }
@@ -174,15 +179,20 @@ bool __attribute__((noinline)) preprocess_inputs(
     dispatcher_context_t *dc,
     sign_psbt_state_t *st,
     sign_psbt_cache_t *sign_psbt_cache,
-    uint8_t internal_inputs[static BITVECTOR_REAL_SIZE(MAX_N_INPUTS_CAN_SIGN)]) {
+    uint8_t internal_inputs[static BITVECTOR_REAL_SIZE(MAX_N_INPUTS_CAN_SIGN)],
+    uint8_t sp_inputs[static BITVECTOR_REAL_SIZE(MAX_N_INPUTS_CAN_SIGN)]) {
     LOG_PROCESSOR(__FILE__, __LINE__, __func__);
 
     memset(internal_inputs, 0, BITVECTOR_REAL_SIZE(MAX_N_INPUTS_CAN_SIGN));
+    memset(sp_inputs, 0, BITVECTOR_REAL_SIZE(MAX_N_INPUTS_CAN_SIGN));
 
     if (!fill_internal_key_expressions(dc, st)) return false;
 
     // BIP-370 lock time determination, resolved into st->locktime after the loop
     locktime_acc_t locktime_acc = {0};
+
+    // the silent payment spend key of the account; only derived if an input might need it
+    sp_spend_pubkey_t sp_spend_pubkey = {0};
 
     // process each input
     for (unsigned int cur_input_index = 0; cur_input_index < st->n_inputs; cur_input_index++) {
@@ -304,6 +314,21 @@ bool __attribute__((noinline)) preprocess_inputs(
         // check if the input is internal; if not, continue
 
         int is_internal = is_in_out_internal(dc, st, sign_psbt_cache, &input.in_out, true);
+        if (is_internal == 0) {
+            // Not an input of the wallet policy; it is still internal if it spends a silent
+            // payment output of the account. From here on, such an input is subject to the same
+            // checks as the taproot inputs of the wallet policy; it is only signed differently.
+            bool is_silent_payment;
+            if (!check_silent_payment_input(dc, st, &sp_spend_pubkey, &input, &is_silent_payment)) {
+                return false;  // the status word was already sent
+            }
+            if (is_silent_payment) {
+                is_internal = 1;
+                bitvector_set(sp_inputs, cur_input_index, 1);
+                st->has_silent_payment_inputs = true;
+            }
+        }
+
         if (is_internal < 0) {
             PRINTF("Error checking if input %d is internal\n", cur_input_index);
             SEND_SW(dc, SW_INCORRECT_DATA);

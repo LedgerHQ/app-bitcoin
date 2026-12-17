@@ -56,6 +56,12 @@ bool __attribute__((noinline)) sign_sighash_ecdsa_and_yield(dispatcher_context_t
  * derivation. Use a zero-length array for BIP-86/BIP-386, a 32-byte taproot
  * Merkle root for taproot Script path spends, or NULL to sign with an
  * untweaked key (e.g. `rawtr()`).
+ * @param[in] sp_tweak NULL, except for an input spending a BIP-352 silent
+ * payment output: the 32-byte tweak that is added to the derived key, which is
+ * not tweaked as in BIP-341 (tweak_data must be NULL, and expected_pubkey must
+ * not).
+ * @param[in] expected_pubkey If not NULL, the 32-byte x-only public key that
+ * the signing key must correspond to; nothing is signed otherwise.
  * @param[in] tapleaf_hash NULL for keypath spends; the tapleaf hash for
  * tapscript signatures.
  */
@@ -66,6 +72,8 @@ bool __attribute__((noinline)) sign_sighash_schnorr_and_yield(dispatcher_context
                                                               size_t sign_path_len,
                                                               const uint8_t *tweak_data,
                                                               size_t tweak_data_len,
+                                                              const uint8_t *sp_tweak,
+                                                              const uint8_t *expected_pubkey,
                                                               const uint8_t *tapleaf_hash,
                                                               uint8_t sighash_byte,
                                                               const uint8_t sighash[static 32]);
@@ -85,10 +93,15 @@ bool produce_musig2_pubnonces(
  * Iterates over all the internal key expressions and all internal inputs,
  * producing the appropriate signature for each (legacy ECDSA, SegwitV0
  * ECDSA, SegwitV1 Schnorr, or MuSig2 partial signature).
+ *
+ * The internal inputs marked in `sp_inputs` spend silent payment outputs
+ * instead: each gets a single SegwitV1 Schnorr signature, which does not
+ * depend on the key expressions.
  */
 bool sign_transaction(
     dispatcher_context_t *dc,
     sign_psbt_state_t *st,
     sign_psbt_cache_t *sign_psbt_cache,
     signing_state_t *signing_state,
-    const uint8_t internal_inputs[static BITVECTOR_REAL_SIZE(MAX_N_INPUTS_CAN_SIGN)]);
+    const uint8_t internal_inputs[static BITVECTOR_REAL_SIZE(MAX_N_INPUTS_CAN_SIGN)],
+    const uint8_t sp_inputs[static BITVECTOR_REAL_SIZE(MAX_N_INPUTS_CAN_SIGN)]);

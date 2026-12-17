@@ -41,6 +41,7 @@
 #include "psbt.h"
 #include "psbt_fields.h"
 #include "sign_psbt_cache.h"
+#include "silent_payments.h"
 #include "sw.h"
 #include "txhashes.h"
 
@@ -126,12 +127,15 @@ bool __attribute__((noinline)) sign_sighash_schnorr_and_yield(dispatcher_context
                                                               size_t sign_path_len,
                                                               const uint8_t *tweak_data,
                                                               size_t tweak_data_len,
+                                                              const uint8_t *sp_tweak,
+                                                              const uint8_t *expected_pubkey,
                                                               const uint8_t *tapleaf_hash,
                                                               uint8_t sighash_byte,
                                                               const uint8_t sighash[static 32]) {
     LOG_PROCESSOR(__FILE__, __LINE__, __func__);
 
-    if (st->account.policy_map->type != TOKEN_TR) {
+    if (st->account.policy_map->type != TOKEN_TR ||
+        (sp_tweak != NULL && (tweak_data != NULL || expected_pubkey == NULL))) {
         SEND_SW(dc, SW_BAD_STATE);  // should never happen
         return false;
     }
@@ -161,7 +165,14 @@ bool __attribute__((noinline)) sign_sighash_schnorr_and_yield(dispatcher_context
             break;
         }
 
-        if (tweak_data != NULL) {
+        if (sp_tweak != NULL) {
+            // BIP-352: the key of a silent payment output is the spend key plus the tweak. If its
+            // public key has an odd y coordinate, the key is negated as part of BIP-340 signing.
+            if (0 > crypto_sp_tweak_seckey(seckey, sp_tweak, seckey)) {
+                error = true;
+                break;
+            }
+        } else if (tweak_data != NULL) {
             crypto_tr_tweak_seckey(seckey, tweak_data, tweak_data_len, seckey);
         }
 
@@ -169,6 +180,12 @@ bool __attribute__((noinline)) sign_sighash_schnorr_and_yield(dispatcher_context
         unsigned int err =
             cx_ecfp_generate_pair_no_throw(CX_CURVE_256K1, &pubkey_tweaked, &private_key, 1);
         if (err != CX_OK) {
+            error = true;
+            break;
+        }
+
+        // BIP-376: fail if the signing key is not the key of the output being spent
+        if (expected_pubkey != NULL && memcmp(pubkey_tweaked.W + 1, expected_pubkey, 32) != 0) {
             error = true;
             break;
         }
@@ -468,6 +485,8 @@ static bool __attribute__((noinline)) sign_transaction_input(dispatcher_context_
                                                     sign_path_len,
                                                     tweak_data,
                                                     tweak_data_len,
+                                                    NULL,
+                                                    NULL,
                                                     tapleaf_hash,
                                                     sighash_byte,
                                                     sighash))
@@ -669,11 +688,13 @@ bool __attribute__((noinline)) sign_transaction(
     sign_psbt_state_t *st,
     sign_psbt_cache_t *sign_psbt_cache,
     signing_state_t *signing_state,
-    const uint8_t internal_inputs[static BITVECTOR_REAL_SIZE(MAX_N_INPUTS_CAN_SIGN)]) {
+    const uint8_t internal_inputs[static BITVECTOR_REAL_SIZE(MAX_N_INPUTS_CAN_SIGN)],
+    const uint8_t sp_inputs[static BITVECTOR_REAL_SIZE(MAX_N_INPUTS_CAN_SIGN)]) {
     LOG_PROCESSOR(__FILE__, __LINE__, __func__);
 
     bool keyexpr_to_process[MAX_INTERNAL_KEY_EXPRESSIONS] = {0};
-    if (!select_keyexprs_to_process(dc, st, -1, keyexpr_to_process)) {
+    if (!select_keyexprs_to_process(dc, st, -1, keyexpr_to_process) &&
+        !st->has_silent_payment_inputs) {
         return true;
     }
 
@@ -698,6 +719,16 @@ bool __attribute__((noinline)) sign_transaction(
         if (res < 0) {
             SEND_SW(dc, SW_INCORRECT_DATA);
             return false;
+        }
+
+        if (bitvector_get(sp_inputs, i)) {
+            // This input spends a silent payment output, rather than an output of the wallet
+            // policy: it is signed with its own key, and not for the key expressions.
+            if (!sign_silent_payment_input(dc, st, signing_state, &input, i)) {
+                // the status word was already sent
+                return false;
+            }
+            continue;
         }
 
         for (size_t i_keyexpr = 0; i_keyexpr < st->account.n_internal_key_expressions;

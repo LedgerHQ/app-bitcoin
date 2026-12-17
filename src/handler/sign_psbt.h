@@ -53,6 +53,7 @@ typedef struct {
     bool has_sighash_type;
     bool has_required_time_locktime;    // PSBT_IN_REQUIRED_TIME_LOCKTIME (0x11)
     bool has_required_height_locktime;  // PSBT_IN_REQUIRED_HEIGHT_LOCKTIME (0x12)
+    bool has_sp_tweak;                  // PSBT_IN_SP_TWEAK (0x20)
 
     uint64_t prevout_amount;  // the value of the prevout of the current input
 
@@ -207,6 +208,10 @@ typedef struct {
     uint32_t seen_sighash;
     bool seen_sighash_set;
     bool sighash_mixed;  // seen inputs disagree on sighash -> can't display coherently
+
+    // Set if at least one of the internal inputs spends a silent payment output of the account,
+    // rather than an output of the wallet policy (see sign_psbt/silent_payments.h).
+    bool has_silent_payment_inputs;
 
     // set to true if at least a PSBT_IN_MUSIG2_PUB_NONCE field is present in the PSBT
     bool has_musig2_pub_nonces;

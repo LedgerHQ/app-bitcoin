@@ -44,6 +44,7 @@ enum PsbtInputType {
 	PSBT_IN_MUSIG2_PARTICIPANT_PUBKEYS  = 0x1A,
 	PSBT_IN_MUSIG2_PUB_NONCE            = 0x1B,
 	PSBT_IN_MUSIG2_PARTIAL_SIG          = 0x1C,
+	PSBT_IN_SP_TWEAK                    = 0x20,
 	PSBT_IN_PROPRIETARY                 = 0xFC
 };
 

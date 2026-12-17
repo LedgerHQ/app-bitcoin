@@ -67,6 +67,10 @@ static void sign_psbt(dispatcher_context_t *dc,
     uint8_t internal_inputs[BITVECTOR_REAL_SIZE(MAX_N_INPUTS_CAN_SIGN)];
     memset(internal_inputs, 0, sizeof(internal_inputs));
 
+    // bitmap to keep track of which internal inputs spend silent payment outputs
+    uint8_t sp_inputs[BITVECTOR_REAL_SIZE(MAX_N_INPUTS_CAN_SIGN)];
+    memset(sp_inputs, 0, sizeof(sp_inputs));
+
     // bitmap to keep track of which inputs are internal
     uint8_t internal_outputs[BITVECTOR_REAL_SIZE(MAX_N_OUTPUTS_CAN_SIGN)];
     memset(internal_outputs, 0, sizeof(internal_outputs));
@@ -79,7 +83,7 @@ static void sign_psbt(dispatcher_context_t *dc,
      *  - detect internal inputs that should be signed, and if there are external inputs or unusual
      * sighashes
      */
-    if (!preprocess_inputs(dc, st, cache, internal_inputs)) return;
+    if (!preprocess_inputs(dc, st, cache, internal_inputs, sp_inputs)) return;
 
     /** OUTPUTS VERIFICATION FLOW
      *
@@ -98,7 +102,8 @@ static void sign_psbt(dispatcher_context_t *dc,
 
     // check if we're only executing the MuSig2 Round 1
     // true at the end of the loop if all key expressions we're signing for are MuSig2
-    bool only_signing_for_musig = true;
+    // (and there are no silent payment inputs, which are not signed for a key expression)
+    bool only_signing_for_musig = !st->has_silent_payment_inputs;
     // true if any of the key expressions we're signing for is MuSig2
     bool signing_for_musig = false;
     for (size_t i = 0; i < st->account.n_internal_key_expressions; i++) {
@@ -174,7 +179,8 @@ static void sign_psbt(dispatcher_context_t *dc,
          * For each internal key expression, and for each internal input, sign using the
          * appropriate algorithm.
          */
-        int sign_result = sign_transaction(dc, st, cache, signing_state, internal_inputs);
+        int sign_result =
+            sign_transaction(dc, st, cache, signing_state, internal_inputs, sp_inputs);
 
 #ifdef HAVE_SWAP
         if (!G_called_from_swap)
