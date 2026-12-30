@@ -56,7 +56,7 @@ PATH_SLIP21_APP_LOAD_PARAMS = "LEDGER-Wallet policy"
 
 # Setting to allow building variant applications
 VARIANT_PARAM = COIN
-VARIANT_VALUES = bitcoin_testnet bitcoin bitcoin_recovery
+VARIANT_VALUES = bitcoin_testnet bitcoin bitcoin_recovery jumpcoin
 
 # simplify for tests
 ifndef COIN
@@ -87,6 +87,22 @@ else ifeq ($(COIN),bitcoin)
     APPNAME = "Bitcoin"
     # Application allowed derivation paths (mainnet) + exception for Electrum + BIP-45 whole tree
     PATH_APP_LOAD_PARAMS = "*/0'" "4541509'" "45'"
+
+else ifeq ($(COIN),jumpcoin)
+    # Jumpcoin mainnet (SLIP-44 31242 + legacy 278 allowed)
+    DEFINES   += BIP32_PUBKEY_VERSION=0x0488B21E
+    DEFINES   += BIP44_COIN_TYPE=31242
+    DEFINES   += COIN_P2PKH_VERSION=43
+    DEFINES   += COIN_P2SH_VERSION=122
+    DEFINES   += COIN_NATIVE_SEGWIT_PREFIX=\"jmp\"
+    DEFINES   += COIN_COINID_SHORT=\"JUMP\"
+    APPNAME = "Jumpcoin"
+    ICON_NANOX = icons/nanox_app_jumpcoin.gif
+    ICON_NANOSP = icons/nanox_app_jumpcoin.gif
+    ICON_STAX = icons/stax_app_jumpcoin.gif
+    ICON_FLEX = icons/flex_app_jumpcoin.gif
+    ICON_APEX_P = icons/apex_p_app_jumpcoin.png
+    PATH_APP_LOAD_PARAMS = "*/31242'" "*/278'" "4541509'" "45'"
 
 else ifeq ($(COIN),bitcoin_recovery)
     # Bitcoin mainnet, no legacy support
